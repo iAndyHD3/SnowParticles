@@ -9,23 +9,28 @@
 #include "Geode/ui/OverlayManager.hpp"
 
 
+
 using namespace geode::prelude;
 
 #include <Geode/modify/LevelEditorLayer.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
+
 bool currentlyPersistent = false;
+bool pl = Mod::get()->getSettingValue<bool>("playlayer");
 
 CCNode* createParticleSnow() {
     return cocos2d::CCParticleSnow::createWithTotalParticles((Mod::get()->getSettingValue<int64_t>("particle-count")));
 }
+
 class $modify(MyMenuLayer, MenuLayer) {
     bool init() {
         if (!MenuLayer::init())
             return false;
         auto particle = createParticleSnow();
         particle->setTag(3314);
+        // createParticleSnow()->setTag(3314);
 
         if (!particle) {
             geode::Notification::create("Snow particles mod - Could not create particle!", NotificationIcon::Error);
@@ -59,32 +64,41 @@ CCNode* getPersistent() {
 }
 
 class $modify(PL, PlayLayer) {
-    void hideParticle(float dt) {
-        if (auto p = getPersistent()) {
-            p->setVisible(false);
-        }
-    }
+    
     void showParticle(float dt) {
         if (auto p = getPersistent()) {
             p->setVisible(true);
             geode::log::info("SET TRUE");
         }
     }
-    bool init(GJGameLevel* level, bool a, bool b) {
-        if (!PlayLayer::init(level, a, b))
-            return false;
 
-        bool pl = Mod::get()->getSettingValue<bool>("playlayer");
-        if (!pl && currentlyPersistent) {
-            this->scheduleOnce(schedule_selector(PL::hideParticle), 0.2f);
-        } else if (pl && !currentlyPersistent) {
-            addChild(createParticleSnow());
-        }
-        return true;
+    void hideParticle(float dt) {
+    	if (auto p = getPersistent()) {
+    	    p->setVisible(false);
+    	}
     }
 
+    void setupHasCompleted() {
+		if (!pl && currentlyPersistent) {
+			this->scheduleOnce(schedule_selector(PL::hideParticle), 0);
+		} else if (pl && !currentlyPersistent) {
+		    addChild(createParticleSnow());
+		}
+		if (!pl && currentlyPersistent) {
+    		OverlayManager::get()->removeAllChildren();
+    		log::info("Attempted to remove snow.");
+    	}		
+   		return PlayLayer::setupHasCompleted();
+    }
+ 	
     void onQuit() {
-        GameManager::get()->scheduleOnce(schedule_selector(PL::showParticle), 0.2f);
+		auto particle = createParticleSnow();
+      	particle->setTag(3314);
+		if (Mod::get()->getSettingValue<bool>("across-layers")) {
+			currentlyPersistent = true;
+             OverlayManager::get()->addChild(particle);
+        }    	
+    	GameManager::get()->scheduleOnce(schedule_selector(PL::showParticle), 0);
         return PlayLayer::onQuit();
     }
 };
